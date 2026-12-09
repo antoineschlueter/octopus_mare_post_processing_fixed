@@ -24,9 +24,9 @@ REPAIR = pd.Timestamp("2026-03-19")
 VALID = {"I_2", "I_3", "O_3"}                       # published names that tracked the Kestrel in June
 COL_VALID = {"I_2": "#1b6ca8", "I_3": "#2a9d8f", "O_3": "#e07a1f"}
 COL_FAIL = {"O_2": "#9a9a9a", "I_4": "#b8b8b8", "O_4": "#7a7a7a"}
-STATUS = ["no_data", "not_released", "warm_bias", "released"]
-STATUS_COL = ["#ffffff", "#d9d9d9", "#c0392b", "#2e7d32"]
-STATUS_LABEL = ["fewer than 23 h of data", "not released", "warm_bias (self-heating)", "released"]
+STATUS = ["no_data", "not_released", "released"]
+STATUS_COL = ["#ffffff", "#d9d9d9", "#2e7d32"]
+STATUS_LABEL = ["fewer than 23 h of data", "not released", "released"]
 
 
 def _label(new):
@@ -110,7 +110,7 @@ def run(cal_dir):
     ax.set_title("(c) Temperature and humidity released, per unit and day (complete days counted on the right)",
                  loc="left", fontsize=9)
     ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, fc=c, ec="#999999", lw=0.5) for c in STATUS_COL],
-              labels=STATUS_LABEL, ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.12))
+              labels=STATUS_LABEL, ncol=3, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.12))
 
     dest = fc.OUT_ROOT / "figures"; dest.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):

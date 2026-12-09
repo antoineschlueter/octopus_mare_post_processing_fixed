@@ -6,7 +6,7 @@ PM2.5 calibration (DustTrak co-location) and the mobile part of the campaign are
 
 The released dataset is *Participatory pedestrian and fixed-site environmental sensing data from Complexo da Maré, Rio de Janeiro* (Jansen, Bastos Moroz, Schlüter, Mora, Ratti): [doi.org/10.5281/zenodo.23105404](https://doi.org/10.5281/zenodo.23105404). This code produces its `data/fixed/` and `metadata/` files for the fixed units.
 
-**The raw files are not available.** They hold GPS tracks recorded at private homes, so they cannot be shared, and the pipeline cannot be re-run from the start without them. The released dataset and this code are public. The code can be read and audited, and its tests run without any data. Run on the raw files, version 1.0.0 reproduces every released data and metadata file byte for byte (SHA-256 in the release's `manifest.csv`).
+**The raw files are not available.** They hold GPS tracks recorded at private homes, so they cannot be shared, and the pipeline cannot be re-run from the start without them. The released dataset and this code are public. The code can be read and audited, and its tests run without any data. Run on the raw files, it reproduces every released data and metadata file byte for byte (SHA-256 in the release's `manifest.csv`).
 
 This repository is for three uses:
 
@@ -38,11 +38,13 @@ All eight folders are read even though only six units are released. The other tw
 1. **`ingest`** (S1) reads every hourly file and keeps each row's provenance (`file_uid`, `line_in_file`). It dates rows logged without a time from their position in the file stream. Writes `raw_lab/S1_*`.
 2. **`attribute`** (S2) handles the campaign window, clock jumps, duplicates and cross-folder copies, misfiled files (decided by GPS majority), GPS excursions, salvage of removed blocks, and rebuilding of frozen clocks. Every row gets a `status` (`keep`, `reassigned`, `drop`) and a reason code. Writes `raw_lab/S2_*`.
 3. **`kestrel`** runs the end-of-campaign check of temperature and humidity against a Kestrel 5400. It only selects which records are released and does not correct them. Writes `calib_kestrel_stats.csv`.
-4. **`warm-bias`** (S3) flags the days when an outdoor box heated itself (fan stopped). Writes `raw_lab/S3_warm_bias_days.csv`.
+4. **`warm-bias`** (S3) finds the days when an outdoor box heated itself (fan stopped). Writes `raw_lab/S3_warm_bias_days.csv`. It is an internal check behind the temperature and humidity selection and the figure. It is not a column of the released files.
 5. **`sites`** computes the static coordinates of each unit and site. Writes `fixed_sensor_locations.csv`.
 6. **`availability`** counts the complete days per unit and variable. Writes `release/metadata/`.
 7. **`release`** writes one gzipped CSV per released unit, `fixed_sites.csv` and `manifest.csv` to `release/`.
 8. **`figures`** draws the figure justifying the released temperature and humidity (data descriptor).
+
+`release` and `availability` need only `attribute` and `sites`.
 
 The full run takes about 4 minutes on a laptop, with a peak memory of about 3.5 GB in `attribute`.
 
@@ -60,7 +62,7 @@ The full run takes about 4 minutes on a laptop, with a peak memory of about 3.5 
 
 **Temperature and humidity: selection, no calibration.** A Kestrel 5400 was co-located with the units on 25–28 June 2026. Published I_2, I_3 and O_3 tracked it (r ≥ 0.95, SD of the difference ≤ 0.5 °C, 10-min means). O_2, O_4 and I_4 read 7–8 °C too warm. By June the boxes were dirty and degraded, so offsets measured then would not describe the campaign and none is applied. The check only decides what is released: a unit that still tracks the reference after five months was very likely sound during them, if its hardware did not change. I_2 was never repaired, so it is released for the whole campaign. O_3's fan was repaired and I_3's board replaced on 19 March 2026, so both are released from 20 March. The setting is `TRH_RELEASE` in `src/octopus_fixed/release.py`.
 
-**S3, warm_bias.** When the fan of an outdoor box stops, the electronics heat it, by about +5 °C at night and up to +11 °C at midday. This is not a constant offset, so the days are flagged, not corrected. Every night (01:00–04:59 local, ≥ 2 h of common 10-min means), the raw temperature of the outdoor unit is compared with that of the indoor unit at the same site. A night more than +2 °C warmer is a warm night, and an episode ends only after 3 normal nights. A day without a measured night takes the state of the neighbouring nights if both agree, or of a dated field-notebook event (O_3 fan repaired, 19 March 2026). Otherwise the day is `unknown`.
+**S3, warm_bias (internal check).** When the fan of an outdoor box stops, the electronics heat it, by about +5 °C at night and up to +11 °C at midday. This is not a constant offset, so it cannot be corrected. Every night (01:00–04:59 local, ≥ 2 h of common 10-min means), the raw temperature of the outdoor unit is compared with that of the indoor unit at the same site. A night more than +2 °C warmer is a warm night, and an episode ends only after 3 normal nights. A day without a measured night takes the state of the neighbouring nights if both agree, or of a dated field-notebook event (O_3 fan repaired, 19 March 2026). Otherwise the day is `unknown`. The check shows O_3 self-heating until its fan repair and never after it, which supports releasing its temperature and humidity only from 20 March. Since no released period contains a warm_bias day, the flag is not published.
 
 ### Parameters
 
@@ -110,7 +112,7 @@ output/release/
   metadata/fixed_sites.csv                     static coordinates of the units
   metadata/sensor_daily_availability.csv       all 8 units: data yes/no per local day
   metadata/usable_days_by_day.csv              released units: state of PM and T/RH per local day
-  manifest.csv                                 rows, time range and SHA-256 of each data file
+  manifest.csv                                 rows, time range, T/RH rows and SHA-256 of each data file
 ```
 
 The gzip files are written without a timestamp in their header, so the same inputs always give byte-identical files.
@@ -119,13 +121,13 @@ The gzip files are written without a timestamp in their header, so the same inpu
 |---|---|---|
 | `timestamp` | local time | `YYYY-MM-DD HH:MM:SS`, UTC−3, cleaned |
 | `latitude`, `longitude` | degrees | static position of the unit's site, the same in every row |
-| `temperature` | °C | raw value, not calibrated. Empty except for I_2 (whole campaign) and I_3 and O_3 (from 2026-03-20), and empty on `warm_bias` days |
+| `temperature` | °C | raw value, not calibrated. Empty except for I_2 (whole campaign) and I_3 and O_3 (from 2026-03-20) |
 | `humidity` | % RH | same rule as `temperature` |
 | `pm2.5_raw` | µg/m³ | raw value, calibrated downstream |
-| `time_inferred` | 0/1 | 1 if the timestamp was rebuilt (frozen clock, row without time, clock jump) |
-| `warm_bias` | text | outdoor units: `ok`, `warm_bias` (self-heating that day) or `unknown` (no reference that night). Indoor units: `not_tested` |
 
-In `usable_days_by_day.csv`, `pm` is `no_data`, `usable` or `usable_flagged` (most rows have a rebuilt time or doubtful GPS), and `t_rh` is `no_data`, `released`, `not_released` or `warm_bias`.
+In `usable_days_by_day.csv`, `pm` is `no_data` or `usable`, and `t_rh` is `no_data`, `released` or `not_released`.
+
+Timestamps rebuilt by the cleaning (frozen clocks, rows without time, clock jumps) are not marked in the released files. They are listed in the intermediate table `raw_lab/S2_attributed_*.parquet` (`t_reconstructed`).
 
 ## Setup and tests
 

@@ -9,16 +9,9 @@ def _utc(*local):
 
 def test_trh_mask_whole_campaign_and_start_date():
     t = _utc("2026-03-19 23:59", "2026-03-20 00:00", "2026-03-21 12:00")
-    ok = np.array(["ok"] * 3, dtype=object)
-    assert release.trh_mask("I_1", t, ok).tolist() == [True, True, True]      # published I_2: whole campaign
-    assert release.trh_mask("O_3", t, ok).tolist() == [False, True, True]     # from 20 March, local time
-    assert release.trh_mask("O_4", t, ok).tolist() == [False, False, False]   # published O_2: never
-
-
-def test_trh_mask_empties_warm_bias_days():
-    t = _utc("2026-04-01 12:00", "2026-04-02 12:00")
-    wb = np.array(["warm_bias", "ok"], dtype=object)
-    assert release.trh_mask("O_3", t, wb).tolist() == [False, True]
+    assert release.trh_mask("I_1", t).tolist() == [True, True, True]      # published I_2: whole campaign
+    assert release.trh_mask("O_3", t).tolist() == [False, True, True]     # from 20 March, local time
+    assert release.trh_mask("O_4", t).tolist() == [False, False, False]   # published O_2: never
 
 
 def _fake_unit(out, lab):
@@ -37,5 +30,5 @@ def test_release_file_is_byte_identical_on_rerun(out):
     assert h1 == h2
     d = pd.read_csv(dest / "O_3_20251201-20260430.csv.gz")
     assert list(d.columns) == ["timestamp", "latitude", "longitude", "temperature", "humidity",
-                               "pm2.5_raw", "time_inferred", "warm_bias"]
-    assert d.temperature.notna().all()          # O_3 after 20 March, no warm_bias file → not_tested/unknown
+                               "pm2.5_raw"]
+    assert d.temperature.notna().all()          # O_3 after 20 March

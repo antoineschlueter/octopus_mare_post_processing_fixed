@@ -6,8 +6,8 @@ A day counts when at least 23 of its 24 hours have data.
 Outputs (in <out>/release/metadata/):
   sensor_daily_availability.csv  all 8 units, rows kept by the cleaning (keep or reassigned): data_available yes/no
   usable_days_by_day.csv         the 6 released units, usability per variable:
-                                 pm   : no_data | usable | usable_flagged (rows mostly gps_doubtful / time_inferred)
-                                 t_rh : no_data | released | not_released (unit or period not trusted) | warm_bias
+                                 pm   : no_data | usable
+                                 t_rh : no_data | released | not_released (unit or period not trusted)
 """
 import numpy as np
 import pandas as pd
@@ -17,8 +17,8 @@ from .release import TRH_RELEASE
 
 MIN_HOURS = 23
 DAYS = pd.date_range("2025-12-01", "2026-04-30", freq="D")
-PM_L = np.array(["no_data", "usable", "usable_flagged"])
-TRH_L = np.array(["no_data", "released", "not_released", "warm_bias"])
+PM_L = np.array(["no_data", "usable"])
+TRH_L = np.array(["no_data", "released", "not_released"])
 
 
 def _rows_per_hour():
@@ -46,21 +46,16 @@ def daily_availability(dest) -> pd.DataFrame:
 def usable_days(dest) -> pd.DataFrame:
     parts = []
     for s in RELEASED:
-        a = pd.read_parquet(fc.OUT / f"S2_attributed_{s}.parquet", columns=["t_utc", "gps_doubtful", "t_reconstructed"])
-        h = (pd.DataFrame({"h": a.t_utc.dt.tz_convert(fc.LOCAL_TZ).dt.tz_localize(None).dt.floor("h"),
-                           "f": a.gps_doubtful | a.t_reconstructed})
-             .groupby("h").agg(n=("f", "size"), f=("f", "mean")))
-        h = h[h.n / _rows_per_hour() >= 0.5]
-        d = h.groupby(h.index.normalize()).agg(hours=("n", "size"), f=("f", "mean")).reindex(DAYS)
-        hrs = d.hours.fillna(0).to_numpy().astype(int)
+        a = pd.read_parquet(fc.OUT / f"S2_attributed_{s}.parquet", columns=["t_utc"])
+        n = a.t_utc.dt.tz_convert(fc.LOCAL_TZ).dt.tz_localize(None).dt.floor("h").value_counts()
+        n = n[n / _rows_per_hour() >= 0.5]
+        hrs = n.groupby(n.index.normalize()).size().reindex(DAYS, fill_value=0).to_numpy().astype(int)
         full = hrs >= MIN_HOURS
-        pm = np.where(~full, 0, np.where(d.f.fillna(0).to_numpy() > 0.5, 2, 1))
-        noon = pd.Series(DAYS.tz_localize(fc.LOCAL_TZ) + pd.Timedelta("12h")).dt.tz_convert("UTC")
-        st = pd.Series(fc.warm_bias_for(s, noon), index=DAYS)
+        pm = full.astype(int)
         trusted = np.full(len(DAYS), s in TRH_RELEASE)
         if TRH_RELEASE.get(s):
             trusted &= DAYS >= pd.Timestamp(TRH_RELEASE[s])
-        trh = np.select([~full, (st == "warm_bias").to_numpy(), ~trusted], [0, 3, 2], 1)
+        trh = np.select([~full, ~trusted], [0, 2], 1)
         parts.append(pd.DataFrame({"sensor": new_name(s), "date": DAYS.strftime("%Y-%m-%d"), "hours_with_data": hrs,
                                    "day_usable_23h": np.where(full, "yes", "no"), "pm": PM_L[pm], "t_rh": TRH_L[trh]}))
     out = pd.concat(parts, ignore_index=True)
