@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "octopus_mare_post_processing_fixed"
+version: "1.0.0"
+date-released: "2026-12-09"
+abstract: >-
+  Processing code for the fixed part of an environmental sensing campaign in
+  Maré, Rio de Janeiro. It turns the hourly SD-card files of eight indoor and
+  outdoor Octopus units into one clean file per unit: repaired timestamps,
+  files attributed to the right unit by GPS, static site coordinates,
+  temperature and humidity selected against a reference instrument, and
+  quality flags. It documents how the fixed-site part of the released dataset
+  (https://doi.org/10.5281/zenodo.23105404) was derived from the raw files.
+authors:
+  - family-names: "Schlüter"
+    given-names: "Antoine"
+    affiliation: "ETH Zürich; Massachusetts Institute of Technology"
+repository-code: "https://github.com/antoineschlueter/octopus_mare_post_processing_fixed"
+license: MIT
+references:
+  - type: dataset
+    title: "Participatory pedestrian and fixed-site environmental sensing data from Complexo da Maré, Rio de Janeiro"
+    authors:
+      - family-names: "Jansen"
+        given-names: "Vincent"
+      - family-names: "Bastos Moroz"
+        given-names: "Cassiano"
+      - family-names: "Schlüter"
+        given-names: "Antoine"
+      - family-names: "Mora"
+        given-names: "Simone"
+      - family-names: "Ratti"
+        given-names: "Carlo"
+    doi: "10.5281/zenodo.23105404"
