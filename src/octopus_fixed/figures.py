@@ -1,14 +1,13 @@
-"""Figure justifying which temperature and humidity records are released (Data Descriptor, technical validation).
+"""Figures justifying which temperature and humidity records are released (Data Descriptor, technical validation).
 
-(a, b) June 2026 co-location: unit minus Kestrel 5400 temperature and relative humidity (10-min means). Three
-    units track the reference; three read 7–8 °C too warm and 23–26 % RH too dry (the HS3003 measures both, and
-    relative humidity is relative to the sensor's own temperature, so a warm sensor reads too dry).
-(c) Night-time outdoor minus indoor temperature (raw, 01:00–04:59 local) at the three released sites. Above +2 °C
-    the outdoor box heats itself (internal warm_bias check, S3; not a released column).
-(d) What is released: temperature and humidity status per unit and local day; warm_bias days are shown among the
-    days that are not released anyway.
-
-Output: <out>/figures/fixed_trh_selection.pdf and .png
+Three figures (<out>/figures/, pdf and png):
+  fixed_trh_colocation  June 2026 co-location: unit minus Kestrel 5400, (a) temperature and (b) relative humidity
+                        (10-min means). Three units track the reference; three read 7–8 °C too warm and 23–26 % RH
+                        too dry (the HS3003 measures both, and RH is relative to the sensor's own temperature).
+  fixed_warm_nights     night-time outdoor minus indoor temperature (raw, 01:00–04:59 local) at the three released
+                        sites. Above +2 °C the outdoor box heats itself (internal warm_bias check, S3).
+  fixed_trh_release     temperature and humidity status per unit and local day; warm_bias days are shown among
+                        the days that are not released anyway.
 """
 from pathlib import Path
 import numpy as np
@@ -50,9 +49,16 @@ def _night_diff_raw(out_lab, in_lab):
 
 def run(cal_dir):
     plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
-    fig = plt.figure(figsize=(7.4, 10.0))
-    gs = fig.add_gridspec(3, 2, height_ratios=[1.0, 1.7, 1.1], hspace=0.45, wspace=0.28)
-    gc = gs[1, :].subgridspec(3, 1, hspace=0.12)
+    dest = fc.OUT_ROOT / "figures"; dest.mkdir(parents=True, exist_ok=True)
+
+    def save(fig, name):
+        for ext in ("pdf", "png"):
+            fig.savefig(dest / f"{name}.{ext}", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+        print("->", dest / f"{name}.pdf")
+
+    fig = plt.figure(figsize=(7.4, 2.8))
+    gs = fig.add_gridspec(1, 2, wspace=0.28)
 
     # (a) June co-location, temperature and humidity
     cal = Path(cal_dir)
@@ -76,11 +82,15 @@ def run(cal_dir):
             ax.legend([h[i] for i in o], [l[i] for i in o], fontsize=7, frameon=False, loc="center left",
                       bbox_to_anchor=(1.0, 0.5))
 
-    # (c) night-time outdoor minus indoor, the three released outdoor units
+    save(fig, "fixed_trh_colocation")
+
+    # night-time outdoor minus indoor, the three released outdoor units
     pairs = [("O_4", "I_1", "route 2"), ("O_3", "I_4", "route 3"), ("O_2", "I_3", "route 4")]   # lab ids
     note = {"O_4": "indoor reference I_2 reads +2.3 °C in June",
             "O_3": "19 Mar: O_3 fan repaired, I_3 board replaced",
             "O_2": "never warm, but both units read ~7 °C too warm in June"}
+    fig = plt.figure(figsize=(7.4, 4.6))
+    gc = fig.add_gridspec(3, 1, hspace=0.12)
     axes = []
     for k, (o, i, route) in enumerate(pairs):
         ax = fig.add_subplot(gc[k], sharex=axes[0] if axes else None); axes.append(ax)
@@ -96,17 +106,16 @@ def run(cal_dir):
             ax.text(REPAIR - pd.Timedelta("1D"), -6.3, note[o] + " ", ha="right", va="bottom", fontsize=7.5)
         else:
             ax.text(0.995, 0.95, note[o], transform=ax.transAxes, ha="right", va="top", fontsize=7.5)
-        if k == 0:
-            ax.set_title("(c) Night-time outdoor minus indoor temperature (raw, 01:00–04:59 local), per site",
-                         loc="left", fontsize=9)
         if k < 2:
             plt.setp(ax.get_xticklabels(), visible=False)
     axes[-1].legend(loc="lower right", fontsize=7, frameon=False, ncol=2)
     axes[0].set_xlim(pd.Timestamp("2025-12-01"), pd.Timestamp("2026-05-01"))
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b"))
 
-    # (d) release status; warm_bias days from the internal S3 check
-    ax = fig.add_subplot(gs[2, :])
+    save(fig, "fixed_warm_nights")
+
+    # release status; warm_bias days from the internal S3 check
+    fig, ax = plt.subplots(figsize=(7.4, 2.6))
     u = pd.read_csv(fc.OUT_ROOT / "release" / "metadata" / "usable_days_by_day.csv", parse_dates=["date"])
     order = [new_name(s) for s in RELEASED]
     days = pd.date_range("2025-12-01", "2026-04-30", freq="D")
@@ -131,13 +140,7 @@ def run(cal_dir):
     n = u[u.t_rh == "released"].groupby("sensor").size()
     for k, s in enumerate(order):
         ax.text(x1 + 2, k, f"{int(n.get(s, 0))} d", va="center", fontsize=8)
-    ax.set_title("(d) Temperature and humidity released, per unit and day (complete days counted on the right)",
-                 loc="left", fontsize=9)
     ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, fc=c, ec="#999999", lw=0.5) for c in STATUS_COL],
               labels=STATUS_LABEL, ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.12))
 
-    dest = fc.OUT_ROOT / "figures"; dest.mkdir(parents=True, exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(dest / f"fixed_trh_selection.{ext}", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    print("->", dest / "fixed_trh_selection.pdf")
+    save(fig, "fixed_trh_release")

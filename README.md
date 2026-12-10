@@ -42,7 +42,7 @@ All eight folders are read even though only six units are released. The other tw
 5. **`sites`** computes the static coordinates of each unit and site. Writes `fixed_sensor_locations.csv`.
 6. **`availability`** counts the complete days per unit and variable. Writes `release/metadata/`.
 7. **`release`** writes one gzipped CSV per released unit, `fixed_sites.csv` and `manifest.csv` to `release/`.
-8. **`figures`** draws the figure justifying the released temperature and humidity (data descriptor): the June check for temperature and humidity, the night-time test of the three outdoor units, and the release status per day.
+8. **`figures`** draws the three figures justifying the released temperature and humidity (data descriptor): the June check for temperature and humidity, the night-time test of the three outdoor units, and the release status per day.
 
 `release` and `availability` need only `attribute` and `sites`.
 
