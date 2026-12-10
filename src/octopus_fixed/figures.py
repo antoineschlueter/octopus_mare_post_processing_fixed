@@ -1,38 +1,26 @@
 """Figures justifying which temperature and humidity records are released (Data Descriptor, technical validation).
 
-Three figures (<out>/figures/, pdf and png):
+Two figures (<out>/figures/, pdf and png):
   fixed_trh_colocation  June 2026 co-location: unit minus Kestrel 5400, (a) temperature and (b) relative humidity
                         (10-min means). Three units track the reference; three read 7–8 °C too warm and 23–26 % RH
                         too dry (the HS3003 measures both, and RH is relative to the sensor's own temperature).
   fixed_warm_nights     night-time outdoor minus indoor temperature (raw, 01:00–04:59 local) at the three released
                         sites. Above +2 °C the outdoor box heats itself (internal warm_bias check, S3).
-  fixed_trh_release     temperature and humidity status per unit and local day; warm_bias days are shown among
-                        the days that are not released anyway.
 """
 from pathlib import Path
-import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
-from matplotlib.colors import ListedColormap
 from . import pipeline as fc
 from . import kestrel
-from .names import RELEASED, new_name, UNITS
+from .names import new_name
 
 REPAIR = pd.Timestamp("2026-03-19")
 VALID = {"I_2", "I_3", "O_3"}                       # published names that tracked the Kestrel in June
 COL_VALID = {"I_2": "#1b6ca8", "I_3": "#2a9d8f", "O_3": "#e07a1f"}
 COL_FAIL = {"O_2": "#9a9a9a", "I_4": "#b8b8b8", "O_4": "#7a7a7a"}
-STATUS = ["no_data", "not_released", "warm_bias", "released"]
-STATUS_COL = ["#ffffff", "#d9d9d9", "#e8a39a", "#2e7d32"]
-STATUS_LABEL = ["fewer than 23 h of data", "not released", "not released, warm_bias (self-heating)", "released"]
-
-
-def _label(new):
-    lab = {v[0]: k for k, v in UNITS.items()}[new]
-    return f"{new} (route {UNITS[lab][2]}, {'indoor' if new[0] == 'I' else 'outdoor'})"
 
 
 def _night_diff_raw(out_lab, in_lab):
@@ -113,34 +101,3 @@ def run(cal_dir):
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b"))
 
     save(fig, "fixed_warm_nights")
-
-    # release status; warm_bias days from the internal S3 check
-    fig, ax = plt.subplots(figsize=(7.4, 2.6))
-    u = pd.read_csv(fc.OUT_ROOT / "release" / "metadata" / "usable_days_by_day.csv", parse_dates=["date"])
-    order = [new_name(s) for s in RELEASED]
-    days = pd.date_range("2025-12-01", "2026-04-30", freq="D")
-    noon = pd.Series(days.tz_localize(fc.LOCAL_TZ) + pd.Timedelta("12h")).dt.tz_convert("UTC")
-    rows = []
-    for lab, s in zip(RELEASED, order):
-        st = u[u.sensor == s].set_index("date").t_rh.reindex(days).fillna("no_data")
-        wb = pd.Series(fc.warm_bias_for(lab, noon), index=days)
-        st = st.where(~((wb == "warm_bias") & (st == "not_released")), "warm_bias")
-        rows.append(st.map(STATUS.index).to_numpy())
-    M = np.vstack(rows)
-    x0, x1 = mdates.date2num(days[0]), mdates.date2num(days[-1] + pd.Timedelta("1D"))
-    ax.imshow(M, aspect="auto", cmap=ListedColormap(STATUS_COL), vmin=0, vmax=len(STATUS) - 1,
-              interpolation="nearest", extent=[x0, x1, len(order) - 0.5, -0.5])
-    for k in range(len(order) + 1):
-        ax.axhline(k - 0.5, color="white", lw=1.5)
-    ax.axvline(REPAIR, color="k", ls="--", lw=0.9)
-    ax.set_yticks(range(len(order))); ax.set_yticklabels([_label(s) for s in order])
-    ax.xaxis_date(); ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
-    for sp in ("left", "bottom"): ax.spines[sp].set_visible(False)
-    ax.tick_params(length=0)
-    n = u[u.t_rh == "released"].groupby("sensor").size()
-    for k, s in enumerate(order):
-        ax.text(x1 + 2, k, f"{int(n.get(s, 0))} d", va="center", fontsize=8)
-    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, fc=c, ec="#999999", lw=0.5) for c in STATUS_COL],
-              labels=STATUS_LABEL, ncol=4, fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.12))
-
-    save(fig, "fixed_trh_release")
