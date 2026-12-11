@@ -28,6 +28,8 @@ def main(argv=None):
     p.add_argument("step", choices=STEPS + ["all"])
     p.add_argument("--sensors", nargs="+", help="lab ids for ingest / release (default: all)")
     p.add_argument("--coord-decimals", type=int, default=6, help="release: decimals of the static coordinates")
+    p.add_argument("--all-trh", action="store_true",
+                   help="release: internal variant with raw T/RH on every row, written to <out>/release_all_trh/")
     a = p.parse_args(argv)
 
     fc.configure(raw_dir=a.raw, out_dir=a.out)
@@ -49,7 +51,7 @@ def main(argv=None):
             from . import availability; availability.run()
         elif step == "release":
             from . import release
-            release.run(a.sensors, a.coord_decimals)
+            release.run(a.sensors, a.coord_decimals, a.all_trh)
         elif step == "figures":
             if not a.calibration: p.error("--calibration is required for figures")
             from . import figures; figures.run(a.calibration)

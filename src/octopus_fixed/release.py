@@ -50,10 +50,10 @@ def _sha256(p):
     return h.hexdigest()
 
 
-def release_unit(lab, dest, coord_decimals=6):
+def release_unit(lab, dest, coord_decimals=6, all_trh=False):
     loc = pd.read_csv(fc.OUT_ROOT / "fixed_sensor_locations.csv").set_index("sensor").loc[new_name(lab)]
     a = pd.read_parquet(fc.OUT / f"S2_attributed_{lab}.parquet").sort_values("t_utc")
-    keep_trh = trh_mask(lab, a.t_utc)
+    keep_trh = np.ones(len(a), bool) if all_trh else trh_mask(lab, a.t_utc)
     out = pd.DataFrame({
         "timestamp": a.t_utc.dt.tz_convert(fc.LOCAL_TZ).dt.strftime("%Y-%m-%d %H:%M:%S").to_numpy(),
         "latitude": f"{loc.house_lat:.{coord_decimals}f}",
@@ -81,13 +81,15 @@ def write_sites(dest):
     t.to_csv(dest, index=False)
 
 
-def run(sensors=None, coord_decimals=6):
-    root = fc.OUT_ROOT / "release"
+def run(sensors=None, coord_decimals=6, all_trh=False):
+    """all_trh: internal variant, raw temperature and humidity on every row (no TRH_RELEASE selection),
+    written to <out>/release_all_trh/ so the published release is never overwritten."""
+    root = fc.OUT_ROOT / ("release_all_trh" if all_trh else "release")
     dest = root / "data" / "fixed"; dest.mkdir(parents=True, exist_ok=True)
     meta = root / "metadata"; meta.mkdir(parents=True, exist_ok=True)
     write_sites(meta / "fixed_sites.csv")
     labs = RELEASED if not sensors else sensors
-    recs = [release_unit(s, dest, coord_decimals) for s in labs]
+    recs = [release_unit(s, dest, coord_decimals, all_trh) for s in labs]
     man = root / "manifest.csv"
     old = pd.read_csv(man) if man.exists() else pd.DataFrame()
     new = pd.DataFrame(recs)
